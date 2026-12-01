@@ -1,62 +1,45 @@
-name: Extract and Deploy Cake Bake Website
+name: Extract ZIP to Repository
 
 on:
-push:
-branches:
-- main
-- master
 workflow_dispatch:
 
 permissions:
-contents: read
-pages: write
-id-token: write
-
-concurrency:
-group: pages
-cancel-in-progress: true
+contents: write
 
 jobs:
-deploy:
-environment:
-name: github-pages
-url: ${{ steps.deployment.outputs.page_url }}
-
+unzip:
 runs-on: ubuntu-latest
 
 steps:
   - name: Checkout Repository
     uses: actions/checkout@v4
 
-  - name: Setup GitHub Pages
-    uses: actions/configure-pages@v5
-
-  - name: Extract ZIP File
+  - name: Extract ZIP Files
     run: |
-      mkdir -p dist
+      mkdir -p extracted
 
-      ZIP_FILE=$(find . -maxdepth 1 -type f -name "*.zip" | head -n 1)
+      for file in *.zip; do
+        if [ -f "$file" ]; then
+          echo "Extracting $file"
+          unzip -o "$file" -d extracted/
+        fi
+      done
 
-      if [ -z "$ZIP_FILE" ]; then
-        echo "ERROR: ZIP file not found!"
+      if [ -z "$(ls -A extracted)" ]; then
+        echo "No files extracted!"
         exit 1
       fi
 
-      echo "Extracting: $ZIP_FILE"
-      unzip -o "$ZIP_FILE" -d dist
+  - name: Move Extracted Files to Root
+    run: |
+      cp -a extracted/. .
+      rm -rf extracted
 
-      if [ ! -f dist/index.html ]; then
-        echo "ERROR: index.html not found after extraction!"
-        exit 1
-      fi
+  - name: Commit Extracted Files
+    run: |
+      git config user.name "github-actions[bot]"
+      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      echo "Website extracted successfully!"
-
-  - name: Upload Website
-    uses: actions/upload-pages-artifact@v3
-    with:
-      path: dist
-
-  - name: Deploy Website
-    id: deployment
-    uses: actions/deploy-pages@v4
+      git add -A
+      git commit -m "Extract ZIP files into repository" || echo "No changes to commit"
+      git push
